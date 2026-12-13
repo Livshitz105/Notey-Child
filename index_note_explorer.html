@@ -198,11 +198,11 @@ function press(d, a) {
   sound(d, a); flash($("mKeys").keys[midi(d, a)], 250);
   if (mode !== "turn" && mode !== "solo") return;
   if (!a && d === tune[pos].d) { pos++; $("msg").textContent = "Yes!"; setTimeout(prompt_, 260); }
-  else $("msg").textContent = "Try again: look at the orange note.";
+  else $("msg").textContent = "Try again: look at the green note.";
 }
 function start(m) {
   setup(); mode = m;
-  if (m !== "watch") { $("msg").textContent = "Play the orange note."; prompt_(); return; }
+  if (m !== "watch") { $("msg").textContent = "Play the green note."; prompt_(); return; }
   $("msg").textContent = "Watch the keys.";
   let last = -1;
   MIDIjs.player_callback = event => {
