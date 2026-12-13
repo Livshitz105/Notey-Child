@@ -1774,7 +1774,18 @@ window.MusicEngine = (function () {
             "  letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }" +
             ".navGroupLinks { display: flex; flex-wrap: wrap; gap: 8px;" +
             "  justify-content: center; }" +
-            "@media (max-width: 600px) { .navGroup { width: 100%; box-sizing: border-box; } }";
+            "@media (max-width: 600px) { .navGroup { width: 100%; box-sizing: border-box; } }" +
+            /* Wide screens: the menu becomes a column on the left */
+            "@media (min-width: 900px) {" +
+            "  body.hasSideNav { padding-left: 215px; }" +
+            "  .activityNav.grouped { position: fixed; top: 0; bottom: 0; left: 0; width: 225px;" +
+            "    box-sizing: border-box; margin: 0; padding: 12px; overflow-y: auto; z-index: 200;" +
+            "    flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 12px;" +
+            "    background: #f4f6f8; border-right: 2px solid #ccc; }" +
+            "  .activityNav.grouped .navGroup { flex-shrink: 0; padding: 8px; background: white; }" +
+            "  .activityNav.grouped .navGroupLinks { flex-direction: column; flex-wrap: nowrap; gap: 5px; }" +
+            "  .activityNav.grouped a { display: block; padding: 6px 8px; font-size: 15px; }" +
+            "}";
 
         document.head.appendChild(style);
 
@@ -1802,6 +1813,7 @@ window.MusicEngine = (function () {
 
         nav.innerHTML = "";
         nav.classList.add("grouped");
+        document.body.classList.add("hasSideNav");
 
         ACTIVITY_GROUPS.forEach(function (group) {
 
