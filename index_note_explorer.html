@@ -9,7 +9,7 @@
 <script src="music-engine.js"></script>
 <style>
 :root{--ink:#1d2a44;--paper:#fff;--bg:#e8f1f4;--hit:#00b83f;--next:#a8f0b8}
-body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS",sans-serif}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:18px/1.4 "Trebuchet MS",sans-serif}
 h1{margin:0 0 10px;font-size:1.5rem}
 h2{font-size:1.1rem;margin:0}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
@@ -18,10 +18,10 @@ section{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14
 .scroll{overflow-x:auto}
 .staff svg{display:block;overflow:visible}
 .staff g.hit,.staff g.hit *{fill:var(--hit);stroke:var(--hit)}
-.keys{position:relative;height:105px;margin-top:6px}
+.keys{position:relative;height:150px;margin-top:6px}
 .key{position:absolute;top:0;box-sizing:border-box;padding:0;border:1px solid var(--ink);border-radius:0 0 5px 5px}
-.white{height:105px;background:#fff;display:flex;align-items:flex-end;justify-content:center;font-size:12px}
-.black{height:65px;background:var(--ink);z-index:2}
+.white{height:150px;background:#fff;display:flex;align-items:flex-end;justify-content:center;font-size:17px}
+.black{height:95px;background:var(--ink);z-index:2}
 .key.next{background:var(--next)}
 .key.hit{background:var(--hit)}
 .activityNav a{color:var(--ink);text-decoration:none;border:2px solid var(--ink);border-radius:8px;padding:4px 8px}
@@ -29,6 +29,9 @@ section{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14
 .activityNav{margin-bottom:14px}
 .nonames .white span{visibility:hidden}
 .out{min-height:1.4em;font-weight:bold}
+.off{position:absolute;left:-9999px;visibility:hidden}
+.tab{font-size:1.2rem;padding:8px 18px}
+.tab.on{background:var(--ink);color:#fff}
 </style>
 </head>
 <body>
@@ -39,8 +42,9 @@ section{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14
   <label><input type="checkbox" id="show" checked> Names on keys</label>
   <label>Black keys <select id="acc"><option value="s">sharps ♯</option><option value="f">flats ♭</option></select></label>
 </div>
+<div class="bar"><button type="button" class="tab on" data-view="boards">Learn the notes</button><button type="button" class="tab" data-view="practice">Play melodies</button></div>
 <div id="boards">Loading the staves…</div>
-<section>
+<section id="practice" class="off">
   <h2>Play a melody</h2>
   <div class="bar">
     <select id="tune"></select>
@@ -54,6 +58,12 @@ section{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14
 </section>
 <script>
 MusicEngine.buildNav();
+// The hidden view stays laid out (off screen), so the staves can still be measured
+document.querySelectorAll(".tab").forEach(tab => tab.onclick = () => {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === tab));
+  ["boards", "practice"].forEach(v => document.getElementById(v).classList.toggle("off", v !== tab.dataset.view));
+  if (started) setup();
+});
 const L = "cdefgab", SEMI = [0,2,4,5,7,9,11], DO = ["Do","Re","Mi","Fa","Sol","La","Si"];
 const $ = id => document.getElementById(id);
 // A note is a diatonic number: octave * 7 + letter index (middle C = 28)
@@ -80,8 +90,8 @@ function sound(d, a) {
   play("G", [{d, a, dur:2}]);
 }
 
-function engrave(el, clef, notes, id, spacing = .25) {
-  tk.setOptions({scale:40, breaks:"none", adjustPageHeight:true, adjustPageWidth:true, header:"none", footer:"none", spacingLinear:spacing, spacingNonLinear:.5, pageMarginLeft:20, pageMarginRight:20});
+function engrave(el, clef, notes, id, spacing = .25, scale = 55) {
+  tk.setOptions({scale, breaks:"none", adjustPageHeight:true, adjustPageWidth:true, header:"none", footer:"none", spacingLinear:spacing, spacingNonLinear:.5, pageMarginLeft:20, pageMarginRight:20});
   tk.loadData(mei(clef, notes, id));
   el.innerHTML = tk.renderToSVG(1);
 }
@@ -138,11 +148,11 @@ function buildBoards() {
     for (let k = 0; k < 4; k++) {
       engrave(staff, b.clef, notes(), b.clef, spacing);
       m = spread();
-      if (Math.abs(m.step - 32) < 3) break;
-      spacing = Math.min(1, Math.max(.01, spacing * 32 / m.step));
+      if (Math.abs(m.step - 46) < 3) break;
+      spacing = Math.min(1, Math.max(.01, spacing * 46 / m.step));
     }
     // Safety net: if keys are still too wide, shrink the whole staff
-    const k = Math.min(1, 36 / m.step), svg = staff.querySelector("svg");
+    const k = Math.min(1, 52 / m.step), svg = staff.querySelector("svg");
     const fit = () => { const s = staff.querySelector("svg");
       if (k < 1) { if (!s.getAttribute("viewBox")) s.setAttribute("viewBox", `0 0 ${parseFloat(s.getAttribute("width"))} ${parseFloat(s.getAttribute("height"))}`);
         s.setAttribute("width", parseFloat(s.getAttribute("width")) * k); s.setAttribute("height", parseFloat(s.getAttribute("height")) * k); } };
@@ -178,9 +188,9 @@ function setup() {
     const [n, dur] = s.split(":");
     return {d: dia(n) - (F ? 7 : 0), dur: +(dur || 4)};
   });
-  engrave($("mStaff"), $("clef").value, tune, "m");
+  engrave($("mStaff"), $("clef").value, tune, "m", .25, 70);
   const lo = F ? dia("c3") : dia("c4");
-  keyboard($("mKeys"), lo, lo + 7, 20, 32, press);
+  keyboard($("mKeys"), lo, lo + 7, 30, 60, press);
   $("msg").textContent = "Choose how to practise.";
 }
 function mark(i) {
