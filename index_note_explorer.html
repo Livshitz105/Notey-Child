@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notey Child: Find the Notes</title>
+<script src="https://cdn.jsdelivr.net/npm/verovio@4.3.1/dist/verovio-toolkit-wasm.js"></script>
+<script src="https://www.midijs.net/lib/midi.js"></script>
+<script src="music-engine.js"></script>
+<style>
+:root{--ink:#1d2a44;--paper:#fff;--bg:#e8f1f4;--hit:#00b83f;--next:#a8f0b8}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS",sans-serif}
+h1{margin:0 0 10px;font-size:1.5rem}
+h2{font-size:1.1rem;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button,select{font:inherit;color:inherit;background:var(--paper);border:2px solid var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer}
+section{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14px}
+.scroll{overflow-x:auto}
+.staff svg{display:block;overflow:visible}
+.staff g.hit,.staff g.hit *{fill:var(--hit);stroke:var(--hit)}
+.keys{position:relative;height:105px;margin-top:6px}
+.key{position:absolute;top:0;box-sizing:border-box;padding:0;border:1px solid var(--ink);border-radius:0 0 5px 5px}
+.white{height:105px;background:#fff;display:flex;align-items:flex-end;justify-content:center;font-size:12px}
+.black{height:65px;background:var(--ink);z-index:2}
+.key.next{background:var(--next)}
+.key.hit{background:var(--hit)}
+.activityNav a{color:var(--ink);text-decoration:none;border:2px solid var(--ink);border-radius:8px;padding:4px 8px}
+.activityNav a.current{background:var(--ink);color:#fff}
+.activityNav{margin-bottom:14px}
+.nonames .white span{visibility:hidden}
+.out{min-height:1.4em;font-weight:bold}
+</style>
+</head>
+<body>
+<nav id="activityNav" class="activityNav"></nav>
+<h1>Find the notes</h1>
+<div class="bar">
+  <label>Note names <select id="naming"><option value="abc">C D E</option><option value="do">Do Re Mi</option></select></label>
+  <label><input type="checkbox" id="show" checked> Names on keys</label>
+  <label>Black keys <select id="acc"><option value="s">sharps ♯</option><option value="f">flats ♭</option></select></label>
+</div>
+<div id="boards">Loading the staves…</div>
+<section>
+  <h2>Play a melody</h2>
+  <div class="bar">
+    <select id="tune"></select>
+    <select id="clef"><option value="G">G clef</option><option value="F">F clef</option></select>
+    <button id="watch">Watch and listen</button>
+    <button id="turn">My turn, with lights</button>
+    <button id="solo">My turn, no lights</button>
+  </div>
+  <div class="out" id="msg"></div>
+  <div class="scroll"><div id="mStaff" class="staff"></div><div id="mKeys" class="keys"></div></div>
+</section>
+<script>
+MusicEngine.buildNav();
+const L = "cdefgab", SEMI = [0,2,4,5,7,9,11], DO = ["Do","Re","Mi","Fa","Sol","La","Si"];
+const $ = id => document.getElementById(id);
+// A note is a diatonic number: octave * 7 + letter index (middle C = 28)
+const dia = s => +s[1] * 7 + L.indexOf(s[0]);
+const midi = (d, a = 0) => 12 * (Math.floor(d / 7) + 1) + SEMI[d % 7] + a;
+const name = (d, a = 0) => ($("naming").value === "do" ? DO[d % 7] : L[d % 7].toUpperCase()) + (a > 0 ? "♯" : a < 0 ? "♭" : "");
+const OCT = {1:"contra octave",2:"great octave",3:"small octave",4:"first octave",5:"second octave",6:"third octave"};
+
+let tk, player;
+function mei(clef, notes, id) {
+  const xml = notes.map((n, i) =>
+    `<note xml:id="${id}${i}" pname="${L[n.d % 7]}" oct="${Math.floor(n.d / 7)}" dur="${n.dur || 4}"${n.a ? ` accid="${n.a > 0 ? "s" : "f"}"` : ""}${n.plain ? ' stem.visible="false"' : ""}/>`).join("");
+  return `<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0"><music><body><mdiv><score><scoreDef><staffGrp><staffDef n="1" lines="5" clef.shape="${clef}" clef.line="${clef === "G" ? 2 : 4}"/></staffGrp></scoreDef><section><measure right="invis"><staff n="1"><layer n="1">${xml}</layer></staff></measure></section></score></mdiv></body></music></mei>`;
+}
+
+// Piano sound through the shared engine (MIDIjs)
+function play(clef, notes) {
+  MusicEngine.stopMIDI();
+  player.loadData(mei(clef, notes, "p"));
+  MusicEngine.playMIDI(player);
+}
+function sound(d, a) {
+  MIDIjs.player_callback = () => {};
+  play("G", [{d, a, dur:2}]);
+}
+
+function engrave(el, clef, notes, id, spacing = .25) {
+  tk.setOptions({scale:40, breaks:"none", adjustPageHeight:true, adjustPageWidth:true, header:"none", footer:"none", spacingLinear:spacing, spacingNonLinear:.5, pageMarginLeft:20, pageMarginRight:20});
+  tk.loadData(mei(clef, notes, id));
+  el.innerHTML = tk.renderToSVG(1);
+}
+
+// Keys are placed so that each white key sits under its note
+function keyboard(el, lo, hi, x0, step, press) {
+  el.innerHTML = ""; el.keys = {};
+  el.style.width = x0 + (hi - lo + 1) * step + "px";
+  for (let d = lo; d <= hi; d++) {
+    const add = (a, cls, left, w) => {
+      const b = document.createElement("button");
+      b.className = "key " + cls; b.style.left = left + "px"; b.style.width = w + "px";
+      b.type = "button";
+      b.setAttribute("aria-label", name(d, a) + " " + OCT[Math.floor(d / 7)]);
+      if (!a) b.innerHTML = `<span>${name(d)}</span>`;
+      b.onclick = () => press(d, a);
+      el.appendChild(b); el.keys[midi(d, a)] = b;
+    };
+    const left = x0 + (d - lo - .5) * step;
+    add(0, "white", left, step);
+    if (d < hi && ![2, 6].includes(d % 7)) add(1, "black", left + step * .68, step * .64);
+  }
+}
+
+function positions(staff, id, n) {
+  const base = staff.getBoundingClientRect().left;
+  return [...Array(n)].map((_, i) => {
+    const r = staff.querySelector("#" + id + i + " .notehead").getBoundingClientRect();
+    return r.left + r.width / 2 - base;
+  });
+}
+
+function flash(key, ms = 500) {
+  key.classList.add("hit"); setTimeout(() => key.classList.remove("hit"), ms);
+}
+
+const BOARDS = [
+  {clef:"G", title:"G clef", lo:dia("g3"), hi:dia("e6")},
+  {clef:"F", title:"F clef", lo:dia("a1"), hi:dia("f4")}
+];
+
+function buildBoards() {
+  $("boards").innerHTML = "";
+  BOARDS.forEach(b => {
+    const s = document.createElement("section");
+    s.innerHTML = `<h2>${b.title}</h2><div class="out">Press a key.</div><div class="scroll"><div class="staff"></div><div class="keys"></div></div>`;
+    $("boards").appendChild(s);
+    const [, out] = s.children, staff = s.querySelector(".staff"), keys = s.querySelector(".keys");
+    const count = b.hi - b.lo + 1;
+    const notes = () => [...Array(count)].map((_, i) => ({d:b.lo + i, plain:true}));
+    const spread = () => { const x = positions(staff, b.clef, count); return {x, step:(x[count - 1] - x[0]) / (count - 1)}; };
+    // Tighten the engraving until a white key is about 32px wide
+    let spacing = .25, m;
+    for (let k = 0; k < 4; k++) {
+      engrave(staff, b.clef, notes(), b.clef, spacing);
+      m = spread();
+      if (Math.abs(m.step - 32) < 3) break;
+      spacing = Math.min(1, Math.max(.01, spacing * 32 / m.step));
+    }
+    // Safety net: if keys are still too wide, shrink the whole staff
+    const k = Math.min(1, 36 / m.step), svg = staff.querySelector("svg");
+    const fit = () => { const s = staff.querySelector("svg");
+      if (k < 1) { if (!s.getAttribute("viewBox")) s.setAttribute("viewBox", `0 0 ${parseFloat(s.getAttribute("width"))} ${parseFloat(s.getAttribute("height"))}`);
+        s.setAttribute("width", parseFloat(s.getAttribute("width")) * k); s.setAttribute("height", parseFloat(s.getAttribute("height")) * k); } };
+    fit(); m = spread();
+    const x = m.x, step = m.step;
+    keyboard(keys, b.lo, b.hi, x[0], step, (d, a) => {
+      let shown = d, acc = a;
+      if (a && $("acc").value === "f") { shown = d + 1; acc = -1; }
+      const list = notes(); list[shown - b.lo].a = acc;
+      engrave(staff, b.clef, list, b.clef, spacing); fit();
+      staff.querySelector("#" + b.clef + (shown - b.lo)).classList.add("hit");
+      sound(d, a);
+      keys.querySelectorAll(".hit").forEach(k => k.classList.remove("hit"));
+      keys.keys[midi(d, a)].classList.add("hit");
+      out.textContent = `${name(shown, acc)}, ${OCT[Math.floor(shown / 7)]}`;
+    });
+  });
+}
+
+// note:duration (4 = quarter, 2 = half), written for the G clef
+const TUNES = {
+  "Twinkle, Twinkle": "c4 c4 g4 g4 a4 a4 g4:2 f4 f4 e4 e4 d4 d4 c4:2",
+  "Ode to Joy": "e4 e4 f4 g4 g4 f4 e4 d4 c4 c4 d4 e4 e4 d4 d4:2",
+  "Frère Jacques": "c4 d4 e4 c4 c4 d4 e4 c4 e4 f4 g4:2 e4 f4 g4:2"
+};
+Object.keys(TUNES).forEach(t => $("tune").add(new Option(t)));
+
+let tune = [], pos = 0, mode = "";
+function setup() {
+  MusicEngine.stopMIDI(); MIDIjs.player_callback = () => {}; mode = ""; pos = 0;
+  const F = $("clef").value === "F";
+  tune = TUNES[$("tune").value].split(" ").map(s => {
+    const [n, dur] = s.split(":");
+    return {d: dia(n) - (F ? 7 : 0), dur: +(dur || 4)};
+  });
+  engrave($("mStaff"), $("clef").value, tune, "m");
+  const lo = F ? dia("c3") : dia("c4");
+  keyboard($("mKeys"), lo, lo + 7, 20, 32, press);
+  $("msg").textContent = "Choose how to practise.";
+}
+function mark(i) {
+  $("mStaff").querySelectorAll(".hit").forEach(n => n.classList.remove("hit"));
+  if (i < tune.length) $("mStaff").querySelector("#m" + i).classList.add("hit");
+}
+function prompt_() {
+  const keys = $("mKeys");
+  keys.querySelectorAll(".next").forEach(k => k.classList.remove("next"));
+  mark(pos);
+  if (pos >= tune.length) { $("msg").textContent = "You played the whole melody!"; mode = ""; return; }
+  if (mode === "turn") keys.keys[midi(tune[pos].d)].classList.add("next");
+}
+function press(d, a) {
+  sound(d, a); flash($("mKeys").keys[midi(d, a)], 250);
+  if (mode !== "turn" && mode !== "solo") return;
+  if (!a && d === tune[pos].d) { pos++; $("msg").textContent = "Yes!"; setTimeout(prompt_, 260); }
+  else $("msg").textContent = "Try again: look at the orange note.";
+}
+function start(m) {
+  setup(); mode = m;
+  if (m !== "watch") { $("msg").textContent = "Play the orange note."; prompt_(); return; }
+  $("msg").textContent = "Watch the keys.";
+  let last = -1;
+  MIDIjs.player_callback = event => {
+    if (event.status === "finished") { mark(tune.length); return; }
+    const hit = player.getElementsAtTime(event.time * 1000).notes;
+    if (!hit || !hit.length) return;
+    const i = +hit[0].slice(1);
+    if (i === last) return;
+    last = i; mark(i);
+    flash($("mKeys").keys[midi(tune[i].d)], tune[i].dur === 2 ? 800 : 380);
+  };
+  play($("clef").value, tune);
+}
+["watch", "turn", "solo"].forEach(m => $(m).onclick = () => start(m));
+$("tune").onchange = $("clef").onchange = setup;
+$("show").onchange = e => document.body.classList.toggle("nonames", !e.target.checked);
+$("naming").onchange = () => { buildBoards(); setup(); };
+
+MusicEngine.ready(toolkit => { tk = toolkit; player = new verovio.toolkit(); buildBoards(); setup(); });
+</script>
+</body>
+</html>

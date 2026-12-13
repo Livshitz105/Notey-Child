@@ -1714,6 +1714,13 @@ window.MusicEngine = (function () {
      */
     const ACTIVITY_GROUPS = [
         {
+            title: "Notes & Keys",
+            color: "#00b83f",
+            items: [
+                { file: "index_note_explorer.html",   label: "\uD83C\uDFB9 Find the Notes" }
+            ]
+        },
+        {
             title: "Melodies & Pieces",
             color: "#4363d8",
             items: [
