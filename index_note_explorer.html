@@ -216,12 +216,24 @@ function start(m) {
   };
   play($("clef").value, tune);
 }
-["watch", "turn", "solo"].forEach(m => $(m).onclick = () => start(m));
-$("tune").onchange = $("clef").onchange = setup;
+["watch", "turn", "solo"].forEach(m => $(m).onclick = () => { if (started) start(m); });
+$("tune").onchange = $("clef").onchange = () => { if (started) setup(); };
 $("show").onchange = e => document.body.classList.toggle("nonames", !e.target.checked);
-$("naming").onchange = () => { buildBoards(); setup(); };
+$("naming").onchange = () => { if (started) { buildBoards(); setup(); } };
 
-MusicEngine.ready(toolkit => { tk = toolkit; player = new verovio.toolkit(); buildBoards(); setup(); });
+// Verovio may already be ready by the time we get here (midi.js can take a while to load)
+let started = false;
+function boot() {
+  if (started) return;
+  try {
+    tk = new verovio.toolkit(); player = new verovio.toolkit();
+  } catch (e) { return; } // not ready yet
+  started = true; clearInterval(waiting);
+  try { buildBoards(); setup(); }
+  catch (e) { $("msg").textContent = "Error: " + e.message; console.error(e); }
+}
+const waiting = setInterval(boot, 200);
+boot();
 </script>
 </body>
 </html>
