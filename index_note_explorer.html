@@ -83,6 +83,7 @@ section{width:fit-content;max-width:100%;margin:0 auto}
 .black{height:100px;background:#222;z-index:2}
 .key.next{background:var(--next)}
 .key.hit{background:var(--hit)}
+.key.wrong{background:#e3001b}
 .nonames .white span{visibility:hidden}
 .out{min-height:1.4em;font-size:24px;font-weight:bold;text-align:center;margin-bottom:8px}
 .off{position:absolute;left:-9999px;visibility:hidden}
@@ -297,14 +298,18 @@ function prompt_() {
   if (mode === "turn") keys.keys[midi(tune[pos].d, tune[pos].a)].classList.add("next");
 }
 function press(d, a) {
-  sound(d, a); flash($("mKeys").keys[midi(d, a)], 250);
+  sound(d, a);
+  const key = $("mKeys").keys[midi(d, a)];
+  const wrong = (mode === "turn" || mode === "solo") && midi(d, a) !== midi(tune[pos].d, tune[pos].a);
+  if (wrong) { key.classList.add("wrong"); setTimeout(() => key.classList.remove("wrong"), 500); }
+  else flash(key, 250);
   if (mode !== "turn" && mode !== "solo") return;
   if (midi(d, a) === midi(tune[pos].d, tune[pos].a)) { pos++; $("msg").textContent = "Yes!"; setTimeout(prompt_, 260); }
-  else $("msg").textContent = "Try again: look at the orange note.";
+  else $("msg").textContent = "Try again: look at the green note.";
 }
 function start(m) {
   setup(); mode = m;
-  if (m !== "watch") { $("msg").textContent = "Play the orange note."; prompt_(); return; }
+  if (m !== "watch") { $("msg").textContent = "Play the green note."; prompt_(); return; }
   $("msg").textContent = "Watch the keys.";
   let last = -1;
   MIDIjs.player_callback = event => {
